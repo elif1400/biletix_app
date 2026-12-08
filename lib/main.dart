@@ -36,11 +36,18 @@ class BiletixxApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'BİLETİXX',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: isLoggedIn ? const MainWrapper() : const WelcomeScreen(),
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'BİLETİXX',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: appState.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+          home: isLoggedIn ? const MainWrapper() : const WelcomeScreen(),
+        );
+      },
     );
   }
 }

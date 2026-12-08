@@ -4,7 +4,7 @@ import '../../core/services/firebase_auth_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../auth/auth_screens.dart';
-import '../booking/booking_screens.dart';
+import '../events/event_detail_screen.dart';
 
 // EKRAN 7: Profil & Ayarlar
 class ProfileSettingsScreen extends StatelessWidget {
@@ -16,7 +16,10 @@ class ProfileSettingsScreen extends StatelessWidget {
       listenable: appState,
       builder: (context, _) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Profil & Ayarlar'), automaticallyImplyLeading: false),
+          appBar: AppBar(
+            title: Text(appState.tr('Profil & Ayarlar', 'Profile & Settings')),
+            automaticallyImplyLeading: false,
+          ),
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -159,17 +162,53 @@ class ProfileSettingsScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: AppColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: AppColors.borderOf(context)),
                   ),
-                  child: SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeThumbColor: AppColors.primary,
-                    secondary: const Icon(Icons.notifications_none_rounded, color: AppColors.primary),
-                    title: const Text('Anlık Bildirimler', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    value: appState.pushNotifications,
-                    onChanged: (val) => appState.setPushNotifications(val),
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: AppColors.primary,
+                        secondary: const Icon(Icons.notifications_none_rounded, color: AppColors.primary),
+                        title: Text(
+                          appState.tr('Anlık Bildirimler', 'Push Notifications'),
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        ),
+                        value: appState.pushNotifications,
+                        onChanged: (val) => appState.setPushNotifications(val),
+                      ),
+                      Divider(height: 1, color: AppColors.borderOf(context)),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: AppColors.primary,
+                        secondary: const Icon(Icons.dark_mode_outlined, color: AppColors.primary),
+                        title: Text(
+                          appState.tr('Karanlık Mod', 'Dark Mode'),
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        ),
+                        value: appState.isDarkMode,
+                        onChanged: (val) => appState.setDarkMode(val),
+                      ),
+                      Divider(height: 1, color: AppColors.borderOf(context)),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.language_rounded, color: AppColors.primary),
+                        title: Text(
+                          appState.tr('Uygulama Dili', 'App Language'),
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        ),
+                        trailing: SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'tr', label: Text('TR', style: TextStyle(fontSize: 12))),
+                            ButtonSegment(value: 'en', label: Text('EN', style: TextStyle(fontSize: 12))),
+                          ],
+                          selected: {appState.languageCode},
+                          onSelectionChanged: (set) => appState.setLanguage(set.first),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 28),
@@ -444,7 +483,7 @@ class FavoritesScreen extends StatelessWidget {
                     return InkWell(
                       onTap: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => SeatSelectionScreen(event: event)),
+                        MaterialPageRoute(builder: (_) => EventDetailScreen(event: event)),
                       ),
                       borderRadius: BorderRadius.circular(16),
                       child: Container(
