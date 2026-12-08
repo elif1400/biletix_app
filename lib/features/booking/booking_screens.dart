@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/firestore_sync_service.dart';
+import '../../core/services/ticket_pdf_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../main_wrapper.dart';
@@ -17,9 +20,35 @@ class SeatSelectionScreen extends StatefulWidget {
 
 class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
   String _selectedTier = 'VIP';
-  final Set<String> _occupiedSeats = {'A-2', 'A-6', 'B-3', 'B-4', 'C-5', 'D-1', 'D-7'};
-  final Set<String> _selectedSeats = {'A-4', 'A-5'};
+  late Set<String> _occupiedSeats;
+  final Set<String> _selectedSeats = {};
   final List<String> _rows = ['A', 'B', 'C', 'D', 'E'];
+  StreamSubscription<Set<String>>? _seatsSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _occupiedSeats = Set<String>.from(appState.occupiedSeatsFor(widget.event.id));
+    // Varsayılan olarak müsait ilk 2 koltuğu seç
+    for (final seat in ['A-4', 'A-5', 'B-1', 'C-3']) {
+      if (!_occupiedSeats.contains(seat) && _selectedSeats.length < 2) {
+        _selectedSeats.add(seat);
+      }
+    }
+    _seatsSub = firestoreSyncService.watchOccupiedSeats(widget.event.id).listen((cloudSeats) {
+      if (!mounted) return;
+      setState(() {
+        _occupiedSeats = {...appState.occupiedSeatsFor(widget.event.id), ...cloudSeats};
+        _selectedSeats.removeWhere(_occupiedSeats.contains);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _seatsSub?.cancel();
+    super.dispose();
+  }
 
   int get _unitPrice => _selectedTier == 'VIP'
       ? widget.event.price
@@ -254,6 +283,7 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
                         builder: (_) => CartSummaryScreen(
                           event: widget.event,
                           seatLabel: _seatSummaryText,
+                          seatKeys: _selectedSeats.toList(),
                           ticketCount: _selectedSeats.length,
                           ticketTotal: total,
                         ),
@@ -320,6 +350,7 @@ class _LegendDot extends StatelessWidget {
 class CartSummaryScreen extends StatefulWidget {
   final EventModel event;
   final String seatLabel;
+  final List<String> seatKeys;
   final int ticketCount;
   final int ticketTotal;
 
@@ -327,6 +358,7 @@ class CartSummaryScreen extends StatefulWidget {
     super.key,
     required this.event,
     required this.seatLabel,
+    this.seatKeys = const [],
     required this.ticketCount,
     required this.ticketTotal,
   });
@@ -338,6 +370,44 @@ class CartSummaryScreen extends StatefulWidget {
 class _CartSummaryScreenState extends State<CartSummaryScreen> {
   final _promoCtrl = TextEditingController();
   int _discount = 0;
+  int _remainingSeconds = 600;
+  Timer? _countdownTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_remainingSeconds <= 1) {
+        timer.cancel();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Rezervasyon süresi doldu, lütfen koltukları tekrar seçin.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        Navigator.pop(context);
+      } else {
+        setState(() => _remainingSeconds--);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    _promoCtrl.dispose();
+    super.dispose();
+  }
+
+  String get _formattedTimer {
+    final m = (_remainingSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (_remainingSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -350,6 +420,35 @@ class _CartSummaryScreenState extends State<CartSummaryScreen> {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
+            // 10 Dakikalık Rezervasyon Geri Sayım Bandı
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: _remainingSeconds < 120 ? AppColors.errorLight : AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.timer_outlined,
+                    size: 18,
+                    color: _remainingSeconds < 120 ? AppColors.error : AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Koltuklarınız sizin için ayrıldı • $_formattedTimer',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: _remainingSeconds < 120 ? AppColors.error : AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -464,6 +563,7 @@ class _CartSummaryScreenState extends State<CartSummaryScreen> {
                   builder: (_) => CheckoutMethodScreen(
                     event: widget.event,
                     seatLabel: widget.seatLabel,
+                    seatKeys: widget.seatKeys,
                     ticketCount: widget.ticketCount,
                     totalAmount: grandTotal,
                   ),
@@ -500,6 +600,7 @@ class _PriceRow extends StatelessWidget {
 class CheckoutMethodScreen extends StatefulWidget {
   final EventModel event;
   final String seatLabel;
+  final List<String> seatKeys;
   final int ticketCount;
   final int totalAmount;
 
@@ -507,6 +608,7 @@ class CheckoutMethodScreen extends StatefulWidget {
     super.key,
     required this.event,
     required this.seatLabel,
+    this.seatKeys = const [],
     required this.ticketCount,
     required this.totalAmount,
   });
@@ -523,11 +625,13 @@ class _CheckoutMethodScreenState extends State<CheckoutMethodScreen> {
     final code = '#BLTX-${100000 + Random().nextInt(899999)}';
     final newTicket = TicketModel(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
+      eventId: widget.event.id,
       title: widget.event.title,
       category: widget.event.category.toUpperCase(),
       dateTime: '${widget.event.date}, ${widget.event.time}',
       venue: widget.event.venue,
       seatInfo: widget.seatLabel,
+      seatKeys: widget.seatKeys,
       gate: 'Kapı B',
       ticketCode: code,
       price: widget.totalAmount,
@@ -646,6 +750,7 @@ class _CheckoutMethodScreenState extends State<CheckoutMethodScreen> {
                   builder: (_) => CardPaymentScreen(
                     event: widget.event,
                     seatLabel: widget.seatLabel,
+                    seatKeys: widget.seatKeys,
                     totalAmount: widget.totalAmount,
                   ),
                 ),
@@ -697,12 +802,14 @@ class _CheckoutMethodScreenState extends State<CheckoutMethodScreen> {
 class CardPaymentScreen extends StatefulWidget {
   final EventModel event;
   final String seatLabel;
+  final List<String> seatKeys;
   final int totalAmount;
 
   const CardPaymentScreen({
     super.key,
     required this.event,
     required this.seatLabel,
+    this.seatKeys = const [],
     required this.totalAmount,
   });
 
@@ -836,11 +943,13 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
                 }
                 final ticket = TicketModel(
                   id: DateTime.now().millisecondsSinceEpoch.toString(),
+                  eventId: widget.event.id,
                   title: widget.event.title,
                   category: widget.event.category.toUpperCase(),
                   dateTime: '${widget.event.date}, ${widget.event.time}',
                   venue: widget.event.venue,
                   seatInfo: widget.seatLabel,
+                  seatKeys: widget.seatKeys,
                   gate: 'Kapı A',
                   ticketCode: '#BLTX-${100000 + Random().nextInt(899999)}',
                   price: widget.totalAmount,
@@ -883,6 +992,35 @@ class DigitalTicketSuccessScreen extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
+            // 10 Dakikalık Rezervasyon Geri Sayım Bandı
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: _remainingSeconds < 120 ? AppColors.errorLight : AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.timer_outlined,
+                    size: 18,
+                    color: _remainingSeconds < 120 ? AppColors.error : AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Koltuklarınız sizin için ayrıldı • $_formattedTimer',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: _remainingSeconds < 120 ? AppColors.error : AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
@@ -948,7 +1086,7 @@ class DigitalTicketSuccessScreen extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                     child: Column(
                       children: [
-                        const FakeQrCode(size: 165),
+                        FakeQrCode(size: 170, data: ticket.qrPayload),
                         const SizedBox(height: 10),
                         Text(
                           ticket.ticketCode,
@@ -968,9 +1106,10 @@ class DigitalTicketSuccessScreen extends StatelessWidget {
                     label: 'İndir (PDF)',
                     icon: Icons.download_rounded,
                     color: AppColors.darkCard,
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Bilet PDF olarak indirildi.')),
+                    onPressed: () async {
+                      await ticketPdfService.downloadTicketPdf(
+                        ticket,
+                        holderName: appState.userName,
                       );
                     },
                   ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/ticket_pdf_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -257,22 +259,103 @@ class TicketDetailQrScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
                 child: Column(
                   children: [
-                    const FakeQrCode(size: 165),
+                    FakeQrCode(size: 170, data: ticket.qrPayload),
                     const SizedBox(height: 10),
                     Text(
                       'Bilet Kodu: ${ticket.ticketCode}',
                       style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 16),
-                    SecondaryButton(
-                      label: 'Bileti İndir / Cüzdana Ekle',
-                      icon: Icons.wallet_rounded,
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Bilet cüzdana eklendi.')),
+                    PrimaryButton(
+                      label: appState.tr('Bileti İndir (PDF)', 'Download Ticket (PDF)'),
+                      icon: Icons.picture_as_pdf_rounded,
+                      onPressed: () async {
+                        await ticketPdfService.downloadTicketPdf(
+                          ticket,
+                          holderName: appState.userName,
                         );
                       },
                     ),
+                    const SizedBox(height: 10),
+                    SecondaryButton(
+                      label: appState.tr('Bileti Paylaş (Kopyala)', 'Share Ticket (Copy)'),
+                      icon: Icons.share_rounded,
+                      onPressed: () async {
+                        final shareText =
+                            '🎟️ BİLETİXX Dijital Bilet\n'
+                            'Etkinlik: ${ticket.title}\n'
+                            'Tarih: ${ticket.dateTime}\n'
+                            'Mekan: ${ticket.venue}\n'
+                            'Koltuk: ${ticket.seatInfo} (${ticket.gate})\n'
+                            'Kod: ${ticket.ticketCode}';
+                        await Clipboard.setData(ClipboardData(text: shareText));
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              appState.tr('Bilet bilgileri panoya kopyalandı!', 'Ticket details copied to clipboard!'),
+                            ),
+                            backgroundColor: AppColors.success,
+                          ),
+                        );
+                      },
+                    ),
+                    if (ticket.isActive) ...[
+                      const SizedBox(height: 10),
+                      SecondaryButton(
+                        label: appState.tr('Bileti İptal Et / İade Al', 'Cancel & Refund Ticket'),
+                        icon: Icons.cancel_outlined,
+                        bgColor: AppColors.errorLight,
+                        textColor: AppColors.error,
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(
+                                appState.tr('Bilet İptali', 'Cancel Ticket'),
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                              content: Text(
+                                appState.tr(
+                                  '${ticket.title} biletinizi iptal etmek istediğinize emin misiniz? ₺${ticket.price} tutarı kayıtlı kartınıza iade edilecektir.',
+                                  'Are you sure you want to cancel ${ticket.title}? ₺${ticket.price} will be refunded.',
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: Text(appState.tr('Vazgeç', 'Keep')),
+                                ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.error,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: Text(appState.tr('İptal Et', 'Cancel Ticket')),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed == true) {
+                            appState.cancelTicket(ticket.id);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  appState.tr(
+                                    'Bilet iptal edildi ve iade sürecine alındı.',
+                                    'Ticket cancelled and refund initiated.',
+                                  ),
+                                ),
+                                backgroundColor: AppColors.success,
+                              ),
+                            );
+                            Navigator.pop(context);
+                          }
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
