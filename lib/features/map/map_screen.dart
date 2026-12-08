@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import '../../core/models/app_models.dart';
 import '../../core/services/google_maps_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../booking/booking_screens.dart';
-import 'maps_embed_stub.dart' if (dart.library.js_interop) 'maps_embed_web.dart' as maps_view;
 
 class MapScreen extends StatefulWidget {
   final EventModel? initialEvent;
@@ -21,9 +22,13 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   final List<String> _categories = const ['Tümü', 'Müzik', 'Tiyatro', 'Sahne'];
+  final MapController _mapController = MapController();
+
   String _selectedCategory = 'Tümü';
   late EventModel _selectedEvent;
   String _apiKey = '';
+  bool _satelliteMode = false;
+  double _currentZoom = 13.5;
 
   @override
   void initState() {
@@ -38,6 +43,25 @@ class _MapScreenState extends State<MapScreen> {
     setState(() => _apiKey = key);
   }
 
+  void _focusEvent(EventModel event, {double zoom = 14.5}) {
+    setState(() {
+      _selectedEvent = event;
+      _currentZoom = zoom;
+    });
+    _mapController.move(LatLng(event.latitude, event.longitude), zoom);
+  }
+
+  void _zoomBy(double delta) {
+    final nextZoom = (_currentZoom + delta).clamp(9.0, 18.0);
+    setState(() => _currentZoom = nextZoom);
+    _mapController.move(_mapController.camera.center, nextZoom);
+  }
+
+  void _fitIstanbul() {
+    setState(() => _currentZoom = 11.4);
+    _mapController.move(const LatLng(41.022, 29.035), 11.4);
+  }
+
   Future<void> _openApiKeyDialog() async {
     final ctrl = TextEditingController(text: _apiKey);
     await showDialog<void>(
@@ -49,7 +73,7 @@ class _MapScreenState extends State<MapScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Google Cloud Console üzerinden aldığınız Maps Embed API anahtarını girerseniz resmi Google Maps Embed API v1 aktif olur. Boş bırakırsanız standart interaktif Google Maps görünümü kullanılır.',
+              'Google Cloud Console üzerinden aldığınız Google Maps API anahtarını kaydedebilirsiniz. Boş bırakıldığında da Google Maps harita katmanı ve yol tarifi çalışmaya devam eder.',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 12),
@@ -84,7 +108,7 @@ class _MapScreenState extends State<MapScreen> {
                   content: Text(
                     updated.isNotEmpty
                         ? 'Google Maps API anahtarı kaydedildi!'
-                        : 'Standart Google Maps görünümü aktif.',
+                        : 'Standart Google Maps katmanı aktif.',
                   ),
                 ),
               );
@@ -107,12 +131,9 @@ class _MapScreenState extends State<MapScreen> {
       _selectedEvent = filteredEvents.first;
     }
 
-    final embedUrl = googleMapsService.buildEmbedUrl(
-      latitude: _selectedEvent.latitude,
-      longitude: _selectedEvent.longitude,
-      venueName: _selectedEvent.venue,
-      apiKey: _apiKey,
-    );
+    final tileUrl = _satelliteMode
+        ? 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=tr'
+        : 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=tr';
 
     return Scaffold(
       appBar: AppBar(
@@ -170,7 +191,13 @@ class _MapScreenState extends State<MapScreen> {
                 final cat = _categories[index];
                 final selected = cat == _selectedCategory;
                 return GestureDetector(
-                  onTap: () => setState(() => _selectedCategory = cat),
+                  onTap: () {
+                    setState(() => _selectedCategory = cat);
+                    final next = appState.events.where((e) => cat == 'Tümü' || e.category == cat).toList();
+                    if (next.isNotEmpty) {
+                      _focusEvent(next.first, zoom: cat == 'Tümü' ? 12.2 : 14.5);
+                    }
+                  },
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     alignment: Alignment.center,
@@ -192,28 +219,127 @@ class _MapScreenState extends State<MapScreen> {
               },
             ),
           ),
-          // Canlı Google Maps Alanı
+          // Canlı İnteraktif Google Maps Alanı
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.border),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: maps_view.buildGoogleMapsEmbedView(
-                    embedUrl: embedUrl,
-                    venueName: _selectedEvent.venue,
-                    latitude: _selectedEvent.latitude,
-                    longitude: _selectedEvent.longitude,
-                    onOpenDirections: () => googleMapsService.openDirections(
-                      latitude: _selectedEvent.latitude,
-                      longitude: _selectedEvent.longitude,
-                      venueName: _selectedEvent.venue,
+                child: Stack(
+                  children: [
+                    FlutterMap(
+                      mapController: _mapController,
+                      options: MapOptions(
+                        initialCenter: LatLng(_selectedEvent.latitude, _selectedEvent.longitude),
+                        initialZoom: _currentZoom,
+                        minZoom: 9,
+                        maxZoom: 18,
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate: tileUrl,
+                          userAgentPackageName: 'com.example.biletix_app',
+                        ),
+                        MarkerLayer(
+                          markers: filteredEvents.map((event) {
+                            final isSelected = event.id == _selectedEvent.id;
+                            return Marker(
+                              point: LatLng(event.latitude, event.longitude),
+                              width: isSelected ? 150 : 120,
+                              height: 54,
+                              alignment: Alignment.topCenter,
+                              child: GestureDetector(
+                                onTap: () => _focusEvent(event),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AnimatedContainer(
+                                      duration: const Duration(milliseconds: 200),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: isSelected ? AppColors.primary : Colors.white,
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: isSelected ? Colors.white : event.accentColor,
+                                          width: 2,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x33000000),
+                                            blurRadius: 8,
+                                            offset: Offset(0, 3),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            event.icon,
+                                            size: 15,
+                                            color: isSelected ? Colors.white : event.accentColor,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Flexible(
+                                            child: Text(
+                                              '₺${event.price}',
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w800,
+                                                color: isSelected ? Colors.white : AppColors.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.arrow_drop_down_rounded,
+                                      size: 20,
+                                      color: isSelected ? AppColors.primary : event.accentColor,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
                     ),
-                  ),
+                    // Sol Üst: Harita / Uydu Geçişi & İstanbul Genel Görünüm
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      child: Row(
+                        children: [
+                          _MapControlPill(
+                            icon: _satelliteMode ? Icons.map_rounded : Icons.satellite_alt_rounded,
+                            label: _satelliteMode ? 'Harita' : 'Uydu',
+                            onTap: () => setState(() => _satelliteMode = !_satelliteMode),
+                          ),
+                          const SizedBox(width: 8),
+                          _MapControlPill(
+                            icon: Icons.public_rounded,
+                            label: 'İstanbul',
+                            onTap: _fitIstanbul,
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Sağ Alt: Zoom +/- Kontrolleri
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: Column(
+                        children: [
+                          _ZoomBtn(icon: Icons.add_rounded, onTap: () => _zoomBy(1.2)),
+                          const SizedBox(height: 6),
+                          _ZoomBtn(icon: Icons.remove_rounded, onTap: () => _zoomBy(-1.2)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -324,7 +450,7 @@ class _MapScreenState extends State<MapScreen> {
                 final event = filteredEvents[index];
                 final isSelected = event.id == _selectedEvent.id;
                 return GestureDetector(
-                  onTap: () => setState(() => _selectedEvent = event),
+                  onTap: () => _focusEvent(event),
                   child: Container(
                     width: 190,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -365,6 +491,66 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MapControlPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _MapControlPill({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      elevation: 3,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: AppColors.primary),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ZoomBtn extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _ZoomBtn({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      elevation: 3,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Icon(icon, size: 20, color: AppColors.textPrimary),
+        ),
       ),
     );
   }
