@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/firebase_auth_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../auth/auth_screens.dart';
@@ -31,10 +32,15 @@ class ProfileSettingsScreen extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      const CircleAvatar(
+                      CircleAvatar(
                         radius: 28,
                         backgroundColor: AppColors.primaryLight,
-                        child: Icon(Icons.person_rounded, color: AppColors.primary, size: 30),
+                        backgroundImage: appState.userPhotoUrl != null && appState.userPhotoUrl!.isNotEmpty
+                            ? NetworkImage(appState.userPhotoUrl!)
+                            : null,
+                        child: appState.userPhotoUrl == null || appState.userPhotoUrl!.isEmpty
+                            ? const Icon(Icons.person_rounded, color: AppColors.primary, size: 30)
+                            : null,
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -53,6 +59,76 @@ class ProfileSettingsScreen extends StatelessWidget {
                           context,
                           MaterialPageRoute(builder: (_) => const EditProfileScreen()),
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // Firebase Bulut Senkronizasyon Kartı
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: appState.isCloudSynced ? AppColors.successLight : AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        appState.isSyncing
+                            ? Icons.sync_rounded
+                            : appState.isCloudSynced
+                                ? Icons.cloud_done_rounded
+                                : Icons.cloud_off_rounded,
+                        color: appState.isCloudSynced ? AppColors.success : AppColors.primary,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              appState.isSyncing
+                                  ? 'Buluta senkronize ediliyor...'
+                                  : appState.isCloudSynced
+                                      ? 'Firebase ile Senkronize'
+                                      : 'Yerel Kayıt Aktif',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: appState.isCloudSynced ? AppColors.success : AppColors.primary,
+                              ),
+                            ),
+                            Text(
+                              appState.isCloudSynced
+                                  ? 'Biletleriniz ve favorileriniz otomatik kaydedilir.'
+                                  : 'firebase_options.dart eklendiğinde bulut senkronizasyonu açılır.',
+                              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Şimdi Senkronize Et',
+                        icon: Icon(
+                          Icons.refresh_rounded,
+                          color: appState.isCloudSynced ? AppColors.success : AppColors.primary,
+                          size: 20,
+                        ),
+                        onPressed: () async {
+                          await appState.forceSync();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  appState.isCloudSynced
+                                      ? 'Veriler Firebase ile senkronize edildi.'
+                                      : 'Veriler yerel tarayıcı belleğine kaydedildi.',
+                                ),
+                              ),
+                            );
+                          }
+                        },
                       ),
                     ],
                   ),
@@ -93,11 +169,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                     secondary: const Icon(Icons.notifications_none_rounded, color: AppColors.primary),
                     title: const Text('Anlık Bildirimler', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                     value: appState.pushNotifications,
-                    onChanged: (val) {
-                      appState.pushNotifications = val;
-                      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-                      appState.notifyListeners();
-                    },
+                    onChanged: (val) => appState.setPushNotifications(val),
                   ),
                 ),
                 const SizedBox(height: 28),
@@ -106,11 +178,16 @@ class ProfileSettingsScreen extends StatelessWidget {
                   icon: Icons.logout_rounded,
                   bgColor: AppColors.errorLight,
                   textColor: AppColors.error,
-                  onPressed: () => Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-                    (_) => false,
-                  ),
+                  onPressed: () async {
+                    await authService.signOut();
+                    await appState.detachFirebaseUser();
+                    if (!context.mounted) return;
+                    Navigator.pushAndRemoveUntil(
+                      context,
+                      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+                      (_) => false,
+                    );
+                  },
                 ),
               ],
             ),

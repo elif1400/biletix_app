@@ -1,21 +1,67 @@
 import 'package:flutter/material.dart';
+import '../../core/models/app_models.dart';
+import '../../core/services/firebase_auth_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../main_wrapper.dart';
 
 // EKRAN 1: Karşılama Ekranı
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
-  void _goHome(BuildContext context) {
-    Navigator.pushReplacement(
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  bool _isLoading = false;
+
+  void _goHome() {
+    Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const MainWrapper()),
+      (_) => false,
     );
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+
+    final result = await authService.signInWithGoogle();
+    if (!mounted) return;
+
+    if (result.success) {
+      if (result.user != null) {
+        await appState.bindToFirebaseUser(result.user!);
+      } else {
+        await appState.applyDemoUser(
+          name: 'Ahmet Yılmaz',
+          email: 'ahmet.yilmaz@gmail.com',
+        );
+      }
+      if (!mounted) return;
+      if (result.message != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result.message!)),
+        );
+      }
+      _goHome();
+    } else {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.message ?? 'Google ile giriş yapılamadı.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final firebaseReady = authService.isFirebaseReady;
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -29,6 +75,33 @@ class WelcomeScreen extends StatelessWidget {
                 'Konser, tiyatro ve sahne biletlerin tek dokunuşla cebinde.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: firebaseReady ? AppColors.successLight : AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      firebaseReady ? Icons.cloud_done_rounded : Icons.cloud_outlined,
+                      size: 15,
+                      color: firebaseReady ? AppColors.success : AppColors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      firebaseReady ? 'Firebase Bulut Senkronizasyonu Aktif' : 'Yerel Demo Modu (Firebase Hazır)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: firebaseReady ? AppColors.success : AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const Spacer(flex: 2),
               PrimaryButton(
@@ -59,15 +132,16 @@ class WelcomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               _SocialButton(
-                label: 'Google ile Devam Et',
+                label: _isLoading ? 'Google ile bağlanılıyor...' : 'Google ile Devam Et',
                 icon: Icons.g_mobiledata_rounded,
-                onTap: () => _goHome(context),
+                isLoading: _isLoading,
+                onTap: _handleGoogleSignIn,
               ),
               const SizedBox(height: 10),
               _SocialButton(
-                label: 'Apple ile Devam Et',
-                icon: Icons.apple_rounded,
-                onTap: () => _goHome(context),
+                label: 'Misafir Olarak Devam Et',
+                icon: Icons.person_outline_rounded,
+                onTap: _goHome,
               ),
               const Spacer(),
               Row(
@@ -95,8 +169,116 @@ class WelcomeScreen extends StatelessWidget {
 }
 
 // EKRAN 2: Hesap Oluştur
-class RegisterScreen extends StatelessWidget {
+class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
+
+  @override
+  State<RegisterScreen> createState() => _RegisterScreenState();
+}
+
+class _RegisterScreenState extends State<RegisterScreen> {
+  final _nameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _phoneCtrl.dispose();
+    _passwordCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleRegister() async {
+    if (_isLoading) return;
+    if (_passwordCtrl.text != _confirmCtrl.text) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Şifreler birbiriyle eşleşmiyor.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    final result = await authService.registerWithEmail(
+      name: _nameCtrl.text,
+      email: _emailCtrl.text,
+      password: _passwordCtrl.text,
+    );
+    if (!mounted) return;
+
+    if (result.success) {
+      if (result.user != null) {
+        await appState.bindToFirebaseUser(
+          result.user!,
+          initialName: _nameCtrl.text,
+          initialPhone: _phoneCtrl.text,
+        );
+      } else {
+        await appState.applyDemoUser(
+          name: _nameCtrl.text,
+          email: _emailCtrl.text,
+          phone: _phoneCtrl.text,
+        );
+      }
+      if (!mounted) return;
+      if (result.message != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message!)));
+      }
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainWrapper()),
+        (_) => false,
+      );
+    } else {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.message ?? 'Kayıt işlemi başarısız.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleGoogleSignUp() async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+    final result = await authService.signInWithGoogle();
+    if (!mounted) return;
+
+    if (result.success) {
+      if (result.user != null) {
+        await appState.bindToFirebaseUser(result.user!);
+      } else {
+        await appState.applyDemoUser(
+          name: 'Ahmet Yılmaz',
+          email: 'ahmet.yilmaz@gmail.com',
+        );
+      }
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainWrapper()),
+        (_) => false,
+      );
+    } else {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.message ?? 'Google ile kayıt yapılamadı.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,27 +297,51 @@ class RegisterScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Hemen yeni bir hesap oluşturun',
+                'Hemen yeni bir hesap oluşturun, biletleriniz bulutta saklansın',
+                textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 22),
-              const CustomInput(hint: 'Ad Soyad', prefixIcon: Icons.person_outline_rounded),
+              CustomInput(controller: _nameCtrl, hint: 'Ad Soyad', prefixIcon: Icons.person_outline_rounded),
               const SizedBox(height: 12),
-              const CustomInput(hint: 'E-posta', prefixIcon: Icons.email_outlined, keyboardType: TextInputType.emailAddress),
+              CustomInput(
+                controller: _emailCtrl,
+                hint: 'E-posta',
+                prefixIcon: Icons.email_outlined,
+                keyboardType: TextInputType.emailAddress,
+              ),
               const SizedBox(height: 12),
-              const CustomInput(hint: 'Telefon Numarası', prefixIcon: Icons.phone_outlined, keyboardType: TextInputType.phone),
+              CustomInput(
+                controller: _phoneCtrl,
+                hint: 'Telefon Numarası',
+                prefixIcon: Icons.phone_outlined,
+                keyboardType: TextInputType.phone,
+              ),
               const SizedBox(height: 12),
-              const CustomInput(hint: 'Şifre', prefixIcon: Icons.lock_outline_rounded, isPassword: true),
+              CustomInput(
+                controller: _passwordCtrl,
+                hint: 'Şifre (en az 6 karakter)',
+                prefixIcon: Icons.lock_outline_rounded,
+                isPassword: true,
+              ),
               const SizedBox(height: 12),
-              const CustomInput(hint: 'Şifre Tekrar', prefixIcon: Icons.lock_outline_rounded, isPassword: true),
+              CustomInput(
+                controller: _confirmCtrl,
+                hint: 'Şifre Tekrar',
+                prefixIcon: Icons.lock_outline_rounded,
+                isPassword: true,
+              ),
               const SizedBox(height: 22),
               PrimaryButton(
-                label: 'Kayıt Ol',
-                onPressed: () => Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MainWrapper()),
-                  (_) => false,
-                ),
+                label: _isLoading ? 'Kaydediliyor...' : 'Kayıt Ol',
+                onPressed: _handleRegister,
+              ),
+              const SizedBox(height: 14),
+              _SocialButton(
+                label: 'Google ile Hızlı Kayıt Ol',
+                icon: Icons.g_mobiledata_rounded,
+                isLoading: _isLoading,
+                onTap: _handleGoogleSignUp,
               ),
               const SizedBox(height: 18),
               Row(
@@ -163,14 +369,108 @@ class RegisterScreen extends StatelessWidget {
 }
 
 // EKRAN 3: Giriş Yap
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
-  void _login(BuildContext context) {
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  void _goHome() {
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const MainWrapper()),
       (_) => false,
+    );
+  }
+
+  Future<void> _handleEmailLogin() async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+
+    final result = await authService.signInWithEmail(
+      email: _emailCtrl.text,
+      password: _passwordCtrl.text,
+    );
+    if (!mounted) return;
+
+    if (result.success) {
+      if (result.user != null) {
+        await appState.bindToFirebaseUser(result.user!);
+      } else {
+        await appState.applyDemoUser(
+          name: appState.userName,
+          email: _emailCtrl.text.trim(),
+        );
+      }
+      if (!mounted) return;
+      if (result.message != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message!)));
+      }
+      _goHome();
+    } else {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.message ?? 'Giriş başarısız.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleGoogleLogin() async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+
+    final result = await authService.signInWithGoogle();
+    if (!mounted) return;
+
+    if (result.success) {
+      if (result.user != null) {
+        await appState.bindToFirebaseUser(result.user!);
+      } else {
+        await appState.applyDemoUser(
+          name: 'Ahmet Yılmaz',
+          email: 'ahmet.yilmaz@gmail.com',
+        );
+      }
+      if (!mounted) return;
+      if (result.message != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message!)));
+      }
+      _goHome();
+    } else {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.message ?? 'Google ile giriş yapılamadı.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleResetPassword() async {
+    final result = await authService.sendPasswordReset(_emailCtrl.text);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.message ?? ''),
+        backgroundColor: result.success ? AppColors.success : AppColors.error,
+      ),
     );
   }
 
@@ -195,13 +495,23 @@ class LoginScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 24),
-              const CustomInput(hint: 'E-posta veya telefon', prefixIcon: Icons.email_outlined),
+              CustomInput(
+                controller: _emailCtrl,
+                hint: 'E-posta adresiniz',
+                prefixIcon: Icons.email_outlined,
+                keyboardType: TextInputType.emailAddress,
+              ),
               const SizedBox(height: 12),
-              const CustomInput(hint: 'Şifre', prefixIcon: Icons.lock_outline_rounded, isPassword: true),
+              CustomInput(
+                controller: _passwordCtrl,
+                hint: 'Şifre',
+                prefixIcon: Icons.lock_outline_rounded,
+                isPassword: true,
+              ),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () {},
+                  onPressed: _handleResetPassword,
                   child: const Text(
                     'Şifremi Unuttum',
                     style: TextStyle(color: AppColors.primary, fontSize: 13, fontWeight: FontWeight.w600),
@@ -209,7 +519,10 @@ class LoginScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              PrimaryButton(label: 'Giriş Yap', onPressed: () => _login(context)),
+              PrimaryButton(
+                label: _isLoading ? 'Giriş yapılıyor...' : 'Giriş Yap',
+                onPressed: _handleEmailLogin,
+              ),
               const SizedBox(height: 22),
               Row(
                 children: const [
@@ -222,9 +535,12 @@ class LoginScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
-              _SocialButton(label: 'Google ile Giriş Yap', icon: Icons.g_mobiledata_rounded, onTap: () => _login(context)),
-              const SizedBox(height: 10),
-              _SocialButton(label: 'Apple ile Giriş Yap', icon: Icons.apple_rounded, onTap: () => _login(context)),
+              _SocialButton(
+                label: _isLoading ? 'Google ile bağlanılıyor...' : 'Google ile Giriş Yap',
+                icon: Icons.g_mobiledata_rounded,
+                isLoading: _isLoading,
+                onTap: _handleGoogleLogin,
+              ),
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -254,13 +570,19 @@ class _SocialButton extends StatelessWidget {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
+  final bool isLoading;
 
-  const _SocialButton({required this.label, required this.icon, required this.onTap});
+  const _SocialButton({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.isLoading = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      onTap: isLoading ? null : onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
         height: 50,
@@ -272,7 +594,14 @@ class _SocialButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 24, color: AppColors.textPrimary),
+            if (isLoading)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+              )
+            else
+              Icon(icon, size: 24, color: AppColors.textPrimary),
             const SizedBox(width: 8),
             Text(
               label,

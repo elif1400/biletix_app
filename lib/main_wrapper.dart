@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'core/theme/app_theme.dart';
+import 'features/ai_assistant/ai_assistant_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/profile/profile_screens.dart';
 import 'features/tickets/tickets_screens.dart';
@@ -24,6 +25,7 @@ class _MainWrapperState extends State<MainWrapper> {
   final List<Widget> _pages = const [
     HomeScreen(),
     MyTicketsScreen(),
+    AiAssistantScreen(),
     ProfileSettingsScreen(),
   ];
 
@@ -55,6 +57,11 @@ class _MainWrapperState extends State<MainWrapper> {
               icon: Icon(Icons.confirmation_number_outlined),
               activeIcon: Icon(Icons.confirmation_number_rounded),
               label: 'Biletlerim',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.auto_awesome_outlined),
+              activeIcon: Icon(Icons.auto_awesome_rounded),
+              label: 'AI Asistan',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.person_outline_rounded),

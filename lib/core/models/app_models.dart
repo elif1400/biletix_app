@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/firestore_sync_service.dart';
 
 class EventModel {
   final String id;
@@ -50,6 +55,36 @@ class TicketModel {
     required this.price,
     this.isActive = true,
   });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'title': title,
+        'category': category,
+        'dateTime': dateTime,
+        'venue': venue,
+        'seatInfo': seatInfo,
+        'gate': gate,
+        'ticketCode': ticketCode,
+        'price': price,
+        'isActive': isActive,
+      };
+
+  factory TicketModel.fromMap(Map<String, dynamic> map) {
+    return TicketModel(
+      id: (map['id'] ?? '').toString(),
+      title: (map['title'] ?? '').toString(),
+      category: (map['category'] ?? 'ETKİNLİK').toString(),
+      dateTime: (map['dateTime'] ?? '').toString(),
+      venue: (map['venue'] ?? '').toString(),
+      seatInfo: (map['seatInfo'] ?? '').toString(),
+      gate: (map['gate'] ?? 'Kapı A').toString(),
+      ticketCode: (map['ticketCode'] ?? '#BLTX-000000').toString(),
+      price: (map['price'] is int)
+          ? map['price'] as int
+          : int.tryParse('${map['price']}') ?? 0,
+      isActive: map['isActive'] != false,
+    );
+  }
 }
 
 class NotificationModel {
@@ -86,13 +121,42 @@ class SavedCardModel {
     required this.expiry,
     this.isDefault = false,
   });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'brand': brand,
+        'last4': last4,
+        'holder': holder,
+        'expiry': expiry,
+        'isDefault': isDefault,
+      };
+
+  factory SavedCardModel.fromMap(Map<String, dynamic> map) {
+    return SavedCardModel(
+      id: (map['id'] ?? '').toString(),
+      brand: (map['brand'] ?? 'Visa').toString(),
+      last4: (map['last4'] ?? '0000').toString(),
+      holder: (map['holder'] ?? '').toString(),
+      expiry: (map['expiry'] ?? '12/28').toString(),
+      isDefault: map['isDefault'] == true,
+    );
+  }
 }
 
 class AppState extends ChangeNotifier {
+  static const String _localCacheKey = 'biletixx_user_state_v1';
+
+  String? userId;
+  String? userPhotoUrl;
   String userName = 'Ahmet Yılmaz';
   String userEmail = 'ahmet.yilmaz@email.com';
   String userPhone = '+90 532 123 45 67';
   bool pushNotifications = true;
+
+  bool isCloudSynced = false;
+  bool isSyncing = false;
+  DateTime? lastSyncedAt;
+  StreamSubscription<Map<String, dynamic>?>? _cloudSub;
 
   final List<EventModel> events = const [
     EventModel(
@@ -249,6 +313,183 @@ class AppState extends ChangeNotifier {
     ),
   ];
 
+  Map<String, dynamic> _toPersistMap() => {
+        'userName': userName,
+        'userEmail': userEmail,
+        'userPhone': userPhone,
+        'userPhotoUrl': userPhotoUrl,
+        'pushNotifications': pushNotifications,
+        'favoriteIds': favoriteIds.toList(),
+        'tickets': tickets.map((t) => t.toMap()).toList(),
+        'cards': cards.map((c) => c.toMap()).toList(),
+      };
+
+  void _applyPersistedMap(Map<String, dynamic> data) {
+    if (data['userName'] is String && (data['userName'] as String).isNotEmpty) {
+      userName = data['userName'] as String;
+    }
+    if (data['userEmail'] is String && (data['userEmail'] as String).isNotEmpty) {
+      userEmail = data['userEmail'] as String;
+    }
+    if (data['userPhone'] is String) {
+      userPhone = data['userPhone'] as String;
+    }
+    if (data['userPhotoUrl'] is String) {
+      userPhotoUrl = data['userPhotoUrl'] as String;
+    }
+    if (data['pushNotifications'] is bool) {
+      pushNotifications = data['pushNotifications'] as bool;
+    }
+    if (data['favoriteIds'] is List) {
+      favoriteIds
+        ..clear()
+        ..addAll((data['favoriteIds'] as List).map((e) => e.toString()));
+    }
+    if (data['tickets'] is List) {
+      final parsed = (data['tickets'] as List)
+          .whereType<Map>()
+          .map((e) => TicketModel.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
+      tickets
+        ..clear()
+        ..addAll(parsed);
+    }
+    if (data['cards'] is List) {
+      final parsed = (data['cards'] as List)
+          .whereType<Map>()
+          .map((e) => SavedCardModel.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
+      if (parsed.isNotEmpty) {
+        cards
+          ..clear()
+          ..addAll(parsed);
+      }
+    }
+  }
+
+  /// Yerel önbellekten (SharedPreferences) kullanıcı verilerini yükler.
+  Future<void> loadLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_localCacheKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        _applyPersistedMap(decoded);
+        notifyListeners();
+      }
+    } catch (_) {
+      // Önbellek okunamazsa varsayılan verilerle devam et.
+    }
+  }
+
+  Future<void> _saveLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_localCacheKey, jsonEncode(_toPersistMap()));
+    } catch (_) {}
+  }
+
+  Future<void> _syncNow() async {
+    await _saveLocalCache();
+    if (userId == null || !firestoreSyncService.isAvailable) return;
+
+    isSyncing = true;
+    notifyListeners();
+    try {
+      await firestoreSyncService.saveUserData(userId!, _toPersistMap());
+      isCloudSynced = true;
+      lastSyncedAt = DateTime.now();
+    } catch (_) {
+      isCloudSynced = false;
+    } finally {
+      isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Firebase oturumu açıldığında kullanıcı belgesini Cloud Firestore ile bağlar ve canlı dinler.
+  Future<void> bindToFirebaseUser(
+    User user, {
+    String? initialName,
+    String? initialPhone,
+  }) async {
+    await _cloudSub?.cancel();
+    userId = user.uid;
+    userPhotoUrl = user.photoURL;
+    if (initialName != null && initialName.trim().isNotEmpty) {
+      userName = initialName.trim();
+    } else if (user.displayName != null && user.displayName!.trim().isNotEmpty) {
+      userName = user.displayName!.trim();
+    }
+    if (user.email != null && user.email!.trim().isNotEmpty) {
+      userEmail = user.email!.trim();
+    }
+    if (initialPhone != null && initialPhone.trim().isNotEmpty) {
+      userPhone = initialPhone.trim();
+    }
+    notifyListeners();
+
+    if (!firestoreSyncService.isAvailable) {
+      await _saveLocalCache();
+      return;
+    }
+
+    isSyncing = true;
+    notifyListeners();
+    try {
+      final existing = await firestoreSyncService.fetchUserData(user.uid);
+      if (existing == null) {
+        await firestoreSyncService.saveUserData(user.uid, _toPersistMap());
+      } else {
+        _applyPersistedMap(existing);
+      }
+      isCloudSynced = true;
+      lastSyncedAt = DateTime.now();
+      await _saveLocalCache();
+
+      _cloudSub = firestoreSyncService.watchUserData(user.uid).listen((data) {
+        if (data == null) return;
+        _applyPersistedMap(data);
+        isCloudSynced = true;
+        lastSyncedAt = DateTime.now();
+        _saveLocalCache();
+        notifyListeners();
+      });
+    } catch (_) {
+      isCloudSynced = false;
+    } finally {
+      isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Firebase bağlı değilken yerel demo kullanıcı bilgilerini günceller.
+  Future<void> applyDemoUser({
+    required String name,
+    required String email,
+    String? phone,
+  }) async {
+    userId = null;
+    isCloudSynced = false;
+    if (name.trim().isNotEmpty) userName = name.trim();
+    if (email.trim().isNotEmpty) userEmail = email.trim();
+    if (phone != null && phone.trim().isNotEmpty) userPhone = phone.trim();
+    await _saveLocalCache();
+    notifyListeners();
+  }
+
+  Future<void> detachFirebaseUser() async {
+    await _cloudSub?.cancel();
+    _cloudSub = null;
+    userId = null;
+    userPhotoUrl = null;
+    isCloudSynced = false;
+    notifyListeners();
+  }
+
+  Future<void> forceSync() => _syncNow();
+
   void toggleFavorite(String eventId) {
     if (favoriteIds.contains(eventId)) {
       favoriteIds.remove(eventId);
@@ -256,6 +497,7 @@ class AppState extends ChangeNotifier {
       favoriteIds.add(eventId);
     }
     notifyListeners();
+    unawaited(_syncNow());
   }
 
   void markAllNotificationsRead() {
@@ -265,21 +507,41 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateProfile(String name, String email, String phone) {
-    userName = name;
-    userEmail = email;
-    userPhone = phone;
+  void setPushNotifications(bool value) {
+    pushNotifications = value;
     notifyListeners();
+    unawaited(_syncNow());
+  }
+
+  void updateProfile(String name, String email, String phone) {
+    userName = name.trim();
+    userEmail = email.trim();
+    userPhone = phone.trim();
+    notifyListeners();
+    unawaited(_syncNow());
   }
 
   void addTicket(TicketModel ticket) {
     tickets.insert(0, ticket);
+    notifications.insert(
+      0,
+      NotificationModel(
+        title: 'Yeni Bilet Kaydedildi! 🎟️',
+        body: '${ticket.title} biletiniz bulut hesabınıza senkronize edildi.',
+        time: 'Az önce',
+        icon: Icons.confirmation_number_rounded,
+        iconColor: const Color(0xFF4E46E5),
+        isUnread: true,
+      ),
+    );
     notifyListeners();
+    unawaited(_syncNow());
   }
 
   void addCard(SavedCardModel card) {
     cards.add(card);
     notifyListeners();
+    unawaited(_syncNow());
   }
 }
 
