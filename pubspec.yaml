@@ -43,6 +43,9 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  qr_flutter: ^4.1.0
+  pdf: ^3.13.1
+  printing: ^5.15.1
 
 dev_dependencies:
   flutter_test:
