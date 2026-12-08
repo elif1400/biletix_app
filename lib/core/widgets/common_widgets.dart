@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../theme/app_theme.dart';
 
 class BiletixxLogo extends StatelessWidget {
@@ -270,26 +271,15 @@ class TicketCutoutDivider extends StatelessWidget {
 
 class FakeQrCode extends StatelessWidget {
   final double size;
-  const FakeQrCode({super.key, this.size = 150});
+  final String data;
+  const FakeQrCode({
+    super.key,
+    this.size = 150,
+    this.data = 'BILETIXX-DIGITAL-TICKET',
+  });
 
   @override
   Widget build(BuildContext context) {
-    const pattern = [
-      [1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1],
-      [1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1],
-      [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
-      [1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1],
-      [1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1],
-      [0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0],
-      [1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1],
-      [0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0],
-      [1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1],
-      [1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1],
-      [1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0],
-      [1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1],
-      [1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1],
-    ];
-
     return Container(
       width: size,
       height: size,
@@ -299,24 +289,18 @@ class FakeQrCode extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
-      child: Column(
-        children: pattern.map((row) {
-          return Expanded(
-            child: Row(
-              children: row.map((cell) {
-                return Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.all(0.7),
-                    decoration: BoxDecoration(
-                      color: cell == 1 ? AppColors.darkCard : Colors.transparent,
-                      borderRadius: BorderRadius.circular(1.5),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          );
-        }).toList(),
+      child: QrImageView(
+        data: data,
+        version: QrVersions.auto,
+        backgroundColor: Colors.white,
+        eyeStyle: const QrEyeStyle(
+          eyeShape: QrEyeShape.square,
+          color: AppColors.darkCard,
+        ),
+        dataModuleStyle: const QrDataModuleStyle(
+          dataModuleShape: QrDataModuleShape.square,
+          color: AppColors.darkCard,
+        ),
       ),
     );
   }
