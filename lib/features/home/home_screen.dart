@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/app_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
-import '../booking/booking_screens.dart';
+import '../events/event_detail_screen.dart';
 import '../profile/profile_screens.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -84,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 GestureDetector(
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => SeatSelectionScreen(event: featured)),
+                    MaterialPageRoute(builder: (_) => EventDetailScreen(event: featured)),
                   ),
                   child: Container(
                     width: double.infinity,
@@ -235,7 +235,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: InkWell(
                       onTap: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => SeatSelectionScreen(event: event)),
+                        MaterialPageRoute(builder: (_) => EventDetailScreen(event: event)),
                       ),
                       borderRadius: BorderRadius.circular(16),
                       child: Container(
