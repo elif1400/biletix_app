@@ -1,0 +1,56 @@
+name: iOS Build (Flutter)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    name: iOS Release Build (Unsigned IPA)
+    runs-on: macos-latest
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Flutter kur (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Paketleri yükle
+        run: flutter pub get
+
+      - name: iOS Podfile minimum sürümünü ayarla (iOS 15.0)
+        run: |
+          if [ ! -f ios/Podfile ]; then
+            flutter build ios --config-only --no-codesign || true
+          fi
+          if [ -f ios/Podfile ]; then
+            sed -i '' "s/# platform :ios, '[0-9.]*'/platform :ios, '15.0'/" ios/Podfile
+            sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '15.0'/" ios/Podfile
+          fi
+
+      - name: CocoaPods bağımlılıklarını yükle
+        run: |
+          cd ios
+          pod install --repo-update
+
+      - name: iOS Release derle (--no-codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Unsigned IPA paketle
+        run: |
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
+          zip -r biletix_app-unsigned.ipa Payload
+
+      - name: IPA çıktısını Artifact olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: biletix_app-ios-unsigned-ipa
+          path: build/ios/ipa/biletix_app-unsigned.ipa
+          retention-days: 14
