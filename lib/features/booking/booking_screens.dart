@@ -992,35 +992,6 @@ class DigitalTicketSuccessScreen extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // 10 Dakikalık Rezervasyon Geri Sayım Bandı
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: _remainingSeconds < 120 ? AppColors.errorLight : AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.timer_outlined,
-                    size: 18,
-                    color: _remainingSeconds < 120 ? AppColors.error : AppColors.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Koltuklarınız sizin için ayrıldı • $_formattedTimer',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: _remainingSeconds < 120 ? AppColors.error : AppColors.primary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
