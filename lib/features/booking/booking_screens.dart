@@ -4,6 +4,7 @@ import '../../core/models/app_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../main_wrapper.dart';
+import '../map/map_screen.dart';
 
 // EKRAN 12: Koltuk Seçimi
 class SeatSelectionScreen extends StatefulWidget {
@@ -44,6 +45,18 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
             Text(widget.event.title, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Mekanı Haritada Gör',
+            icon: const Icon(Icons.location_on_outlined, color: AppColors.primary),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => MapScreen(initialEvent: widget.event, showBackButton: true),
+              ),
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -861,7 +874,7 @@ class DigitalTicketSuccessScreen extends StatelessWidget {
           icon: const Icon(Icons.close_rounded),
           onPressed: () => Navigator.pushAndRemoveUntil(
             context,
-            MaterialPageRoute(builder: (_) => const MainWrapper(initialIndex: 1)),
+            MaterialPageRoute(builder: (_) => const MainWrapper(initialIndex: 2)),
             (_) => false,
           ),
         ),
@@ -968,7 +981,7 @@ class DigitalTicketSuccessScreen extends StatelessWidget {
                     label: 'Biletlerime Git',
                     onPressed: () => Navigator.pushAndRemoveUntil(
                       context,
-                      MaterialPageRoute(builder: (_) => const MainWrapper(initialIndex: 1)),
+                      MaterialPageRoute(builder: (_) => const MainWrapper(initialIndex: 2)),
                       (_) => false,
                     ),
                   ),

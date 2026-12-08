@@ -12,6 +12,9 @@ class EventModel {
   final String date;
   final String time;
   final String venue;
+  final String address;
+  final double latitude;
+  final double longitude;
   final int price;
   final bool isFeatured;
   final Color accentColor;
@@ -24,6 +27,9 @@ class EventModel {
     required this.date,
     required this.time,
     required this.venue,
+    required this.address,
+    required this.latitude,
+    required this.longitude,
     required this.price,
     this.isFeatured = false,
     required this.accentColor,
@@ -166,6 +172,9 @@ class AppState extends ChangeNotifier {
       date: '18 Ekim',
       time: '21:00',
       venue: 'Harbiye Açıkhava',
+      address: 'Harbiye Cemil Topuzlu Açıkhava Tiyatrosu, Şişli / İstanbul',
+      latitude: 41.0459,
+      longitude: 28.9901,
       price: 450,
       isFeatured: true,
       accentColor: Color(0xFF4E46E5),
@@ -178,6 +187,9 @@ class AppState extends ChangeNotifier {
       date: '24 Ekim',
       time: '20:30',
       venue: 'Zorlu PSM',
+      address: 'Zorlu Performans Sanatları Merkezi, Levazım, Beşiktaş / İstanbul',
+      latitude: 41.0668,
+      longitude: 29.0176,
       price: 600,
       accentColor: Color(0xFFEC4899),
       icon: Icons.theater_comedy_rounded,
@@ -189,6 +201,9 @@ class AppState extends ChangeNotifier {
       date: '29 Ekim',
       time: '21:00',
       venue: 'BKM',
+      address: 'Beşiktaş Kültür Merkezi, Sinanpaşa, Beşiktaş / İstanbul',
+      latitude: 41.0431,
+      longitude: 29.0067,
       price: 350,
       accentColor: Color(0xFFF59E0B),
       icon: Icons.mic_external_on_rounded,
@@ -200,6 +215,9 @@ class AppState extends ChangeNotifier {
       date: '15 Kasım',
       time: '21:00',
       venue: 'Bostancı Gösteri Merkezi',
+      address: 'Bostancı Gösteri Merkezi, Mehmet Şevki Paşa Cd., Kadıköy / İstanbul',
+      latitude: 40.9531,
+      longitude: 29.0954,
       price: 450,
       accentColor: Color(0xFF8B5CF6),
       icon: Icons.album_rounded,
